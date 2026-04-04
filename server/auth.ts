@@ -32,7 +32,7 @@ async function comparePasswords(supplied: string, stored: string) {
 export function setupAuth(app: Express) {
   const MemoryStore = createMemoryStore(session);
   const sessionSettings: session.SessionOptions = {
-    secret: process.env.REPL_ID || "quantbit-secret",
+    secret: process.env.SESSION_SECRET || "smart-factory-secret-key",
     resave: false,
     saveUninitialized: false,
     store: new MemoryStore({

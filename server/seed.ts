@@ -8,7 +8,7 @@ const scryptAsync = promisify(scrypt);
 
 // Connection URI - override with environment variable if needed
 const mongoUrl = process.env.MONGO_URL || "mongodb://localhost:27017";
-const dbName = process.env.MONGO_DB_NAME || "quantbit";
+const dbName = process.env.MONGO_DB_NAME || "factorytrack";
 
 const today = new Date();
 

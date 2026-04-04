@@ -1,69 +1,76 @@
 
-# Quantbit — Smart Factory Maintenance Tracker
+# 🛠️ Smart Factory Maintenance Tracker
 
-This repository contains a small web application to track factory machine maintenance: a React frontend (Vite) and an Express backend. The app ships with an in-memory storage implementation for development and a MongoDB-backed storage implementation that will be used automatically when a local MongoDB is available.
+A robust, full-stack application for managing industrial machine maintenance schedules, tracking health metrics, and preventing equipment downtime. Now featuring a secure **Multi-User Authentication System**.
 
-## Quick start (local development)
+## ✨ Features
 
-Prerequisites
-- Node.js 18+ and npm
-- A running MongoDB server (local or remote) if you want persistent storage
+- **🔐 Secure Authentication**: Multi-level supervisor access with encrypted password storage (scrypt).
+- **🛡️ Data Isolation**: Each user manages their own unique set of factory equipment and logs.
+- **📊 Real-time Dashboard**: Monitor "Healthy", "Due Soon", and "Overdue" status at a glance.
+- **📝 Maintenance Logs**: Full historical tracking for every machine.
+- **📄 PDF Reporting**: Generate and download professional maintenance reports.
+- **💾 Dual Storage**: Supports both **In-Memory (Dev)** and **MongoDB (Production)** storage layers.
 
-Install dependencies
+## 🚀 Quick Start
 
+### Prerequisites
+- **Node.js**: 18+
+- **MongoDB**: A running instance (local or remote) for persistent storage.
+
+### 1. Installation
 ```powershell
 npm install
 ```
 
-Start MongoDB (Windows)
-- If you installed MongoDB as a Windows service (default from the MSI):
-
+### 2. Database Seeding
+To test the multi-user functionality, seed the database with pre-configured accounts:
 ```powershell
-net start MongoDB
+npm run db:seed
 ```
+*This creates the following test accounts (Password: `password123`):*
+- `admin` (10 Machines)
+- `supervisor` (5 Machines)
+- `technician` (Fresh Account)
 
-- Or run it manually (example):
-
-```powershell
-# Change the --dbpath to your data directory if needed
-mongod --dbpath "C:\data\db"
-```
-
-Environment variables
-- MONGO_URL: optional. Default: `mongodb://localhost:27017`
-- MONGO_DB_NAME: optional. Default: `quantbit`
-- PORT: optional. Default: `5000`
-
-
-Run the app
-
+### 3. Start Development Server
 ```powershell
 npm run dev
 ```
+The app will be available at [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
-This runs the Express server in development mode (uses `tsx` to run TypeScript server code). The frontend is served by Vite during development.
+## ⚙️ Configuration
 
-Build & Production
+Set these environment variables if you need to override defaults:
 
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `MONGO_URL` | MongoDB Connection String | `mongodb://localhost:27017` |
+| `MONGO_DB_NAME` | Database Name | `factorytrack` |
+| `PORT` | Server Port | `5000` |
+| `SESSION_SECRET` | Secret for session encryption | `smart-factory-secret-key` |
+
+## 🏗️ Tech Stack
+
+### Frontend
+- **React + Vite**
+- **Tailwind CSS + shadcn/ui**
+- **React Query** (Server state management)
+- **Lucide Icons**
+
+### Backend
+- **Express.js**
+- **Passport.js** (Authentication & Session management)
+- **MongoDB** (Native Driver)
+- **Zod** (Schema validation)
+
+## 📦 Build & Production
+
+To generate a production-ready bundle:
 ```powershell
 npm run build
 npm run start
 ```
 
-Notes
-- If you want to force a particular MongoDB connection, set `MONGO_URL` before running the server.
-- The server will use `MONGO_DB_NAME` (default `quantbit`) as the database name when connecting to MongoDB.
-The project is configured to run locally. See below for setup and MongoDB instructions.
-
-Useful scripts
-- `npm run dev` — Run server (development) and serve frontend via Vite
-- `npm run build` — Build frontend and bundle server into `dist`
-- `npm run start` — Start the built production server from `dist`
-
-
-Troubleshooting
-- If the server can't connect to MongoDB and you expect it to, verify `MONGO_URL` and that `mongod` is running. Check the server logs for connection errors.
-- If you see TypeScript type errors in your editor, run `npm install` so that dependencies (including `mongodb`) are available for your editor's type-checker.
-
-License: MIT
-
+## 📜 License
+MIT License - 2026 Industrial Solutions Tracker

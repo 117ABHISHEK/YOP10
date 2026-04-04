@@ -196,7 +196,7 @@ export class MongoStorage implements IStorage {
   private client: MongoClient;
   private dbName: string;
 
-  constructor(client: MongoClient, dbName = "quantbit") {
+  constructor(client: MongoClient, dbName = "factorytrack") {
     this.client = client;
     this.dbName = dbName;
   }
@@ -336,7 +336,7 @@ async function initStorage(): Promise<IStorage> {
     await client.connect();
     // ping to ensure connection
     await client.db().command({ ping: 1 });
-    return new MongoStorage(client, process.env.MONGO_DB_NAME || "quantbit");
+    return new MongoStorage(client, process.env.MONGO_DB_NAME || "factorytrack");
   } catch (err) {
     // if mongo not available, fallback to memory storage
     return new MemStorage();
