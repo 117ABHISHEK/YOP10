@@ -4,94 +4,70 @@ import {
   type MaintenanceLog,
   type InsertMaintenanceLog,
   MachineStatus,
+  type User,
+  type InsertUser,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { calculateMachineStatus, calculateNextMaintenance } from "../client/src/services/status";
-import { MongoClient, ObjectId } from "mongodb";
+import { MongoClient, ObjectId, type Document } from "mongodb";
 
 export interface IStorage {
-  getMachines(): Promise<Machine[]>;
-  getMachine(id: string): Promise<Machine | undefined>;
-  createMachine(machine: InsertMachine): Promise<Machine>;
-  updateMachine(id: string, machine: InsertMachine): Promise<Machine>;
-  deleteMachine(id: string): Promise<void>;
+  // User methods
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+
+  // Machine methods
+  getMachines(userId: string): Promise<Machine[]>;
+  getMachine(userId: string, id: string): Promise<Machine | undefined>;
+  createMachine(userId: string, machine: InsertMachine): Promise<Machine>;
+  updateMachine(userId: string, id: string, machine: InsertMachine): Promise<Machine>;
+  deleteMachine(userId: string, id: string): Promise<void>;
   
-  getMaintenanceLogs(machineId?: string): Promise<MaintenanceLog[]>;
-  createMaintenanceLog(log: InsertMaintenanceLog): Promise<MaintenanceLog>;
+  // Maintenance methods
+  getMaintenanceLogs(userId: string, machineId?: string): Promise<MaintenanceLog[]>;
+  createMaintenanceLog(userId: string, log: InsertMaintenanceLog): Promise<MaintenanceLog>;
   
-  updateMachineStatus(machineId: string): Promise<void>;
+  updateMachineStatus(userId: string, machineId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
+  private users: Map<string, User>;
   private machines: Map<string, Machine>;
   private maintenanceLogs: Map<string, MaintenanceLog>;
 
   constructor() {
+    this.users = new Map();
     this.machines = new Map();
     this.maintenanceLogs = new Map();
-    this.seedData();
   }
 
-  private seedData() {
-    const today = new Date();
-    const sampleMachines: Omit<Machine, 'id'>[] = [
-      {
-        name: "CNC Lathe #1",
-        type: "CNC Lathe",
-        lastMaintenance: new Date(today.getTime() - 45 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        nextMaintenance: new Date(today.getTime() - 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        status: MachineStatus.OVERDUE,
-        maintenanceIntervalDays: 30,
-      },
-      {
-        name: "Hydraulic Press #2",
-        type: "Hydraulic Press",
-        lastMaintenance: new Date(today.getTime() - 28 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        nextMaintenance: new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        status: MachineStatus.DUE_SOON,
-        maintenanceIntervalDays: 30,
-      },
-      {
-        name: "Conveyor Belt #3",
-        type: "Conveyor System",
-        lastMaintenance: new Date(today.getTime() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        nextMaintenance: new Date(today.getTime() + 20 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        status: MachineStatus.OK,
-        maintenanceIntervalDays: 30,
-      },
-      {
-        name: "Welding Robot #4",
-        type: "Robotic Welder",
-        lastMaintenance: new Date(today.getTime() - 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        nextMaintenance: new Date(today.getTime() + 25 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        status: MachineStatus.OK,
-        maintenanceIntervalDays: 30,
-      },
-      {
-        name: "Assembly Line #5",
-        type: "Assembly Line",
-        lastMaintenance: new Date(today.getTime() - 32 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        nextMaintenance: new Date(today.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        status: MachineStatus.OVERDUE,
-        maintenanceIntervalDays: 30,
-      },
-    ];
-
-    sampleMachines.forEach((machine) => {
-      const id = randomUUID();
-      this.machines.set(id, { ...machine, id });
-    });
+  async getUser(id: string): Promise<User | undefined> {
+    return this.users.get(id);
   }
 
-  async getMachines(): Promise<Machine[]> {
-    return Array.from(this.machines.values());
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(u => u.username === username);
   }
 
-  async getMachine(id: string): Promise<Machine | undefined> {
-    return this.machines.get(id);
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = randomUUID();
+    const user: User = { ...insertUser, id };
+    this.users.set(id, user);
+    return user;
   }
 
-  async createMachine(insertMachine: InsertMachine): Promise<Machine> {
+  async getMachines(userId: string): Promise<Machine[]> {
+    return Array.from(this.machines.values()).filter(m => m.userId === userId);
+  }
+
+  async getMachine(userId: string, id: string): Promise<Machine | undefined> {
+    const machine = this.machines.get(id);
+    if (machine && machine.userId === userId) return machine;
+    return undefined;
+  }
+
+  async createMachine(userId: string, insertMachine: InsertMachine): Promise<Machine> {
     const id = randomUUID();
     
     let nextMaintenance: string | null = null;
@@ -113,15 +89,16 @@ export class MemStorage implements IStorage {
       nextMaintenance,
       status,
       maintenanceIntervalDays: insertMachine.maintenanceIntervalDays || 30,
+      userId,
     };
     
     this.machines.set(id, machine);
     return machine;
   }
 
-  async updateMachine(id: string, updateData: InsertMachine): Promise<Machine> {
+  async updateMachine(userId: string, id: string, updateData: InsertMachine): Promise<Machine> {
     const existing = this.machines.get(id);
-    if (!existing) {
+    if (!existing || existing.userId !== userId) {
       throw new Error("Machine not found");
     }
 
@@ -144,28 +121,45 @@ export class MemStorage implements IStorage {
       nextMaintenance,
       status,
       maintenanceIntervalDays: updateData.maintenanceIntervalDays || existing.maintenanceIntervalDays,
+      userId,
     };
 
     this.machines.set(id, machine);
     return machine;
   }
 
-  async deleteMachine(id: string): Promise<void> {
-    this.machines.delete(id);
-    Array.from(this.maintenanceLogs.entries())
-      .filter(([_, log]) => log.machineId === id)
-      .forEach(([logId]) => this.maintenanceLogs.delete(logId));
-  }
-
-  async getMaintenanceLogs(machineId?: string): Promise<MaintenanceLog[]> {
-    const logs = Array.from(this.maintenanceLogs.values());
-    if (machineId) {
-      return logs.filter(log => log.machineId === machineId);
+  async deleteMachine(userId: string, id: string): Promise<void> {
+    const existing = this.machines.get(id);
+    if (existing && existing.userId === userId) {
+      this.machines.delete(id);
+      Array.from(this.maintenanceLogs.entries())
+        .filter(([_, log]) => log.machineId === id)
+        .forEach(([logId]) => this.maintenanceLogs.delete(logId));
     }
-    return logs;
   }
 
-  async createMaintenanceLog(insertLog: InsertMaintenanceLog): Promise<MaintenanceLog> {
+  async getMaintenanceLogs(userId: string, machineId?: string): Promise<MaintenanceLog[]> {
+    const machineLogs = Array.from(this.maintenanceLogs.values());
+    
+    // First verify machine belongs to user if machineId provided
+    if (machineId) {
+      const machine = this.machines.get(machineId);
+      if (!machine || machine.userId !== userId) return [];
+      return machineLogs.filter(log => log.machineId === machineId);
+    }
+
+    // Otherwise return logs for all user's machines
+    const userMachines = await this.getMachines(userId);
+    const userMachineIds = new Set(userMachines.map(m => m.id));
+    return machineLogs.filter(log => userMachineIds.has(log.machineId));
+  }
+
+  async createMaintenanceLog(userId: string, insertLog: InsertMaintenanceLog): Promise<MaintenanceLog> {
+    const machine = this.machines.get(insertLog.machineId);
+    if (!machine || machine.userId !== userId) {
+      throw new Error("Machine not found");
+    }
+
     const id = randomUUID();
     const log: MaintenanceLog = {
       ...insertLog,
@@ -174,27 +168,24 @@ export class MemStorage implements IStorage {
     
     this.maintenanceLogs.set(id, log);
     
-    const machine = this.machines.get(insertLog.machineId);
-    if (machine) {
-      const nextMaintenance = calculateNextMaintenance(insertLog.date, machine.maintenanceIntervalDays);
-      const status = calculateMachineStatus(nextMaintenance);
-      
-      const updatedMachine: Machine = {
-        ...machine,
-        lastMaintenance: insertLog.date,
-        nextMaintenance,
-        status,
-      };
-      
-      this.machines.set(insertLog.machineId, updatedMachine);
-    }
+    const nextMaintenance = calculateNextMaintenance(insertLog.date, machine.maintenanceIntervalDays);
+    const status = calculateMachineStatus(nextMaintenance);
+    
+    const updatedMachine: Machine = {
+      ...machine,
+      lastMaintenance: insertLog.date,
+      nextMaintenance,
+      status,
+    };
+    
+    this.machines.set(insertLog.machineId, updatedMachine);
     
     return log;
   }
 
-  async updateMachineStatus(machineId: string): Promise<void> {
+  async updateMachineStatus(userId: string, machineId: string): Promise<void> {
     const machine = this.machines.get(machineId);
-    if (machine && machine.nextMaintenance) {
+    if (machine && machine.userId === userId && machine.nextMaintenance) {
       const status = calculateMachineStatus(machine.nextMaintenance);
       this.machines.set(machineId, { ...machine, status });
     }
@@ -210,23 +201,40 @@ export class MongoStorage implements IStorage {
     this.dbName = dbName;
   }
 
-  private collection<T>(name: string) {
+  private collection<T extends Document>(name: string) {
     return this.client.db(this.dbName).collection<T>(name);
   }
 
-  async getMachines(): Promise<Machine[]> {
-    const items = await this.collection<Machine>("machines").find().toArray();
+  async getUser(id: string): Promise<User | undefined> {
+    const it = await this.collection<User>("users").findOne({ _id: new ObjectId(id) });
+    if (!it) return undefined;
+    return { ...it, id: it._id.toString() } as unknown as User;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const it = await this.collection<User>("users").findOne({ username });
+    if (!it) return undefined;
+    return { ...it, id: it._id.toString() } as unknown as User;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const res = await this.collection("users").insertOne(insertUser);
+    return { ...insertUser, id: res.insertedId.toString() } as unknown as User;
+  }
+
+  async getMachines(userId: string): Promise<Machine[]> {
+    const items = await this.collection<Machine>("machines").find({ userId }).toArray();
     return items.map((it: any) => ({ ...it, id: it._id.toString() }));
   }
 
-  async getMachine(id: string): Promise<Machine | undefined> {
+  async getMachine(userId: string, id: string): Promise<Machine | undefined> {
     const objId = new ObjectId(id);
-    const it = await this.collection<Machine>("machines").findOne({ _id: objId });
+    const it = await this.collection<Machine>("machines").findOne({ _id: objId, userId });
     if (!it) return undefined;
     return { ...it, id: it._id.toString() } as unknown as Machine;
   }
 
-  async createMachine(insertMachine: InsertMachine): Promise<Machine> {
+  async createMachine(userId: string, insertMachine: InsertMachine): Promise<Machine> {
     const nowNext = insertMachine.lastMaintenance
       ? calculateNextMaintenance(insertMachine.lastMaintenance, insertMachine.maintenanceIntervalDays)
       : null;
@@ -239,15 +247,16 @@ export class MongoStorage implements IStorage {
       nextMaintenance: nowNext,
       status,
       maintenanceIntervalDays: insertMachine.maintenanceIntervalDays || 30,
+      userId,
     };
 
     const res = await this.collection("machines").insertOne(doc);
     return { ...doc, id: res.insertedId.toString() } as unknown as Machine;
   }
 
-  async updateMachine(id: string, updateData: InsertMachine): Promise<Machine> {
+  async updateMachine(userId: string, id: string, updateData: InsertMachine): Promise<Machine> {
     const objId = new ObjectId(id);
-    const existing = await this.collection<any>("machines").findOne({ _id: objId });
+    const existing = await this.collection<any>("machines").findOne({ _id: objId, userId });
     if (!existing) throw new Error("Machine not found");
 
     const nextMaintenance = updateData.lastMaintenance
@@ -262,45 +271,54 @@ export class MongoStorage implements IStorage {
       nextMaintenance,
       status,
       maintenanceIntervalDays: updateData.maintenanceIntervalDays || existing.maintenanceIntervalDays,
+      userId,
     };
 
     await this.collection("machines").updateOne({ _id: objId }, { $set: updated });
     return { ...updated, id } as unknown as Machine;
   }
 
-  async deleteMachine(id: string): Promise<void> {
+  async deleteMachine(userId: string, id: string): Promise<void> {
     const objId = new ObjectId(id);
-    await this.collection("machines").deleteOne({ _id: objId });
+    await this.collection("machines").deleteOne({ _id: objId, userId });
+    // Note: This cleanup might be broad if machineId is not unique across users, but in practice id is unique
     await this.collection("maintenanceLogs").deleteMany({ machineId: id });
   }
 
-  async getMaintenanceLogs(machineId?: string): Promise<MaintenanceLog[]> {
-    const filter: any = {};
-    if (machineId) filter.machineId = machineId;
-    const items = await this.collection<any>("maintenanceLogs").find(filter).toArray();
+  async getMaintenanceLogs(userId: string, machineId?: string): Promise<MaintenanceLog[]> {
+    if (machineId) {
+      const machine = await this.getMachine(userId, machineId);
+      if (!machine) return [];
+      const items = await this.collection<any>("maintenanceLogs").find({ machineId }).toArray();
+      return items.map((it: any) => ({ ...it, id: it._id.toString() }));
+    }
+
+    const userMachines = await this.getMachines(userId);
+    const machineIds = userMachines.map(m => m.id);
+    const items = await this.collection<any>("maintenanceLogs").find({ machineId: { $in: machineIds } }).toArray();
     return items.map((it: any) => ({ ...it, id: it._id.toString() }));
   }
 
-  async createMaintenanceLog(insertLog: InsertMaintenanceLog): Promise<MaintenanceLog> {
+  async createMaintenanceLog(userId: string, insertLog: InsertMaintenanceLog): Promise<MaintenanceLog> {
+    const machine = await this.getMachine(userId, insertLog.machineId);
+    if (!machine) throw new Error("Machine not found");
+
     const doc: any = { ...insertLog };
     const res = await this.collection("maintenanceLogs").insertOne(doc);
 
     // update machine next maintenance and status
-    const machineDoc = await this.collection<any>("machines").findOne({ _id: new ObjectId(insertLog.machineId) });
-    if (machineDoc) {
-      const nextMaintenance = calculateNextMaintenance(insertLog.date, machineDoc.maintenanceIntervalDays);
-      const status = calculateMachineStatus(nextMaintenance);
-      await this.collection("machines").updateOne(
-        { _id: new ObjectId(insertLog.machineId) },
-        { $set: { lastMaintenance: insertLog.date, nextMaintenance, status } }
-      );
-    }
+    const nextMaintenance = calculateNextMaintenance(insertLog.date, machine.maintenanceIntervalDays);
+    const status = calculateMachineStatus(nextMaintenance);
+    await this.collection("machines").updateOne(
+      { _id: new ObjectId(insertLog.machineId) },
+      { $set: { lastMaintenance: insertLog.date, nextMaintenance, status } }
+    );
 
     return { ...doc, id: res.insertedId.toString() } as unknown as MaintenanceLog;
   }
 
-  async updateMachineStatus(machineId: string): Promise<void> {
-    const machineDoc = await this.collection<any>("machines").findOne({ _id: new ObjectId(machineId) });
+  async updateMachineStatus(userId: string, machineId: string): Promise<void> {
+    const machineDoc = await this.getMachine(userId, machineId);
     if (machineDoc && machineDoc.nextMaintenance) {
       const status = calculateMachineStatus(machineDoc.nextMaintenance);
       await this.collection("machines").updateOne({ _id: new ObjectId(machineId) }, { $set: { status } });
@@ -333,14 +351,21 @@ class StorageProxy implements IStorage {
     this.implPromise = initStorage();
   }
   private async impl() { return this.implPromise; }
-  async getMachines() { return (await this.impl()).getMachines(); }
-  async getMachine(id: string) { return (await this.impl()).getMachine(id); }
-  async createMachine(m: InsertMachine) { return (await this.impl()).createMachine(m); }
-  async updateMachine(id: string, m: InsertMachine) { return (await this.impl()).updateMachine(id, m); }
-  async deleteMachine(id: string) { return (await this.impl()).deleteMachine(id); }
-  async getMaintenanceLogs(mid?: string) { return (await this.impl()).getMaintenanceLogs(mid); }
-  async createMaintenanceLog(l: InsertMaintenanceLog) { return (await this.impl()).createMaintenanceLog(l); }
-  async updateMachineStatus(id: string) { return (await this.impl()).updateMachineStatus(id); }
+  
+  async getUser(id: string) { return (await this.impl()).getUser(id); }
+  async getUserByUsername(u: string) { return (await this.impl()).getUserByUsername(u); }
+  async createUser(u: InsertUser) { return (await this.impl()).createUser(u); }
+
+  async getMachines(userId: string) { return (await this.impl()).getMachines(userId); }
+  async getMachine(userId: string, id: string) { return (await this.impl()).getMachine(userId, id); }
+  async createMachine(userId: string, m: InsertMachine) { return (await this.impl()).createMachine(userId, m); }
+  async updateMachine(userId: string, id: string, m: InsertMachine) { return (await this.impl()).updateMachine(userId, id, m); }
+  async deleteMachine(userId: string, id: string) { return (await this.impl()).deleteMachine(userId, id); }
+  
+  async getMaintenanceLogs(userId: string, mid?: string) { return (await this.impl()).getMaintenanceLogs(userId, mid); }
+  async createMaintenanceLog(userId: string, l: InsertMaintenanceLog) { return (await this.impl()).createMaintenanceLog(userId, l); }
+  
+  async updateMachineStatus(userId: string, id: string) { return (await this.impl()).updateMachineStatus(userId, id); }
 }
 
 export const storage: IStorage = new StorageProxy();

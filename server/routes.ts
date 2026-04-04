@@ -6,19 +6,26 @@ import PDFDocument from "pdfkit";
 import { format, parseISO } from "date-fns";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  
-  app.get("/api/machines", async (_req, res) => {
+  // Middleware to ensure user is authenticated
+  const ensureAuthenticated = (req: any, res: any, next: any) => {
+    if (req.isAuthenticated()) {
+      return next();
+    }
+    res.status(401).json({ error: "Unauthorized" });
+  };
+
+  app.get("/api/machines", ensureAuthenticated, async (req, res) => {
     try {
-      const machines = await storage.getMachines();
+      const machines = await storage.getMachines(req.user!.id);
       res.json(machines);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch machines" });
     }
   });
 
-  app.get("/api/machines/:id", async (req, res) => {
+  app.get("/api/machines/:id", ensureAuthenticated, async (req, res) => {
     try {
-      const machine = await storage.getMachine(req.params.id);
+      const machine = await storage.getMachine(req.user!.id, req.params.id);
       if (!machine) {
         return res.status(404).json({ error: "Machine not found" });
       }
@@ -28,20 +35,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/machines", async (req, res) => {
+  app.post("/api/machines", ensureAuthenticated, async (req, res) => {
     try {
       const validated = insertMachineSchema.parse(req.body);
-      const machine = await storage.createMachine(validated);
+      const machine = await storage.createMachine(req.user!.id, validated);
       res.status(201).json(machine);
     } catch (error: any) {
       res.status(400).json({ error: error.message || "Invalid machine data" });
     }
   });
 
-  app.put("/api/machines/:id", async (req, res) => {
+  app.put("/api/machines/:id", ensureAuthenticated, async (req, res) => {
     try {
       const validated = insertMachineSchema.parse(req.body);
-      const machine = await storage.updateMachine(req.params.id, validated);
+      const machine = await storage.updateMachine(req.user!.id, req.params.id, validated);
       res.json(machine);
     } catch (error: any) {
       if (error.message === "Machine not found") {
@@ -51,38 +58,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/machines/:id", async (req, res) => {
+  app.delete("/api/machines/:id", ensureAuthenticated, async (req, res) => {
     try {
-      await storage.deleteMachine(req.params.id);
+      await storage.deleteMachine(req.user!.id, req.params.id);
       res.status(204).send();
     } catch (error) {
       res.status(500).json({ error: "Failed to delete machine" });
     }
   });
 
-  app.get("/api/maintenance", async (req, res) => {
+  app.get("/api/maintenance", ensureAuthenticated, async (req, res) => {
     try {
       const machineId = req.query.machineId as string | undefined;
-      const logs = await storage.getMaintenanceLogs(machineId);
+      const logs = await storage.getMaintenanceLogs(req.user!.id, machineId);
       res.json(logs);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch maintenance logs" });
     }
   });
 
-  app.post("/api/maintenance", async (req, res) => {
+  app.post("/api/maintenance", ensureAuthenticated, async (req, res) => {
     try {
       const validated = insertMaintenanceLogSchema.parse(req.body);
-      const log = await storage.createMaintenanceLog(validated);
+      const log = await storage.createMaintenanceLog(req.user!.id, validated);
       res.status(201).json(log);
     } catch (error: any) {
       res.status(400).json({ error: error.message || "Invalid maintenance log data" });
     }
   });
 
-  app.get("/api/maintenance/overdue", async (_req, res) => {
+  app.get("/api/maintenance/overdue", ensureAuthenticated, async (req, res) => {
     try {
-      const machines = await storage.getMachines();
+      const machines = await storage.getMachines(req.user!.id);
       const overdue = machines.filter(m => m.status === MachineStatus.OVERDUE);
       res.json(overdue);
     } catch (error) {
@@ -90,9 +97,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/reports/pdf", async (_req, res) => {
+  app.get("/api/reports/pdf", ensureAuthenticated, async (req, res) => {
     try {
-      const machines = await storage.getMachines();
+      const machines = await storage.getMachines(req.user!.id);
       
       const doc = new PDFDocument({
         size: 'LETTER',
