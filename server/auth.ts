@@ -54,12 +54,24 @@ export function setupAuth(app: Express) {
   passport.use(
     new LocalStrategy(async (username, password, done) => {
       try {
+        console.log(`[AUTH] Attempting login for: ${username}`);
         const user = await storage.getUserByUsername(username);
-        if (!user || !(await comparePasswords(password, user.password))) {
+        
+        if (!user) {
+          console.warn(`[AUTH] Login failed: User '${username}' not found`);
           return done(null, false);
         }
+
+        const isMatch = await comparePasswords(password, user.password);
+        if (!isMatch) {
+          console.warn(`[AUTH] Login failed: Incorrect password for user '${username}'`);
+          return done(null, false);
+        }
+
+        console.log(`[AUTH] Login successful for: ${username}`);
         return done(null, user);
       } catch (err) {
+        console.error(`[AUTH] System error during login:`, err);
         return done(err);
       }
     }),
